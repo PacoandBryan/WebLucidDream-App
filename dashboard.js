@@ -419,14 +419,42 @@ function renderDashboard() {
 
     // Render current daily mission
     if (STATE.protocol.dailyMissions) {
-        const mission = STATE.protocol.dailyMissions[diffDays - 1] || { title: "REST DAY", desc: "Maintain baseline protocols.", steps: [] };
+        const day = diffDays;
+        const mission = STATE.protocol.dailyMissions[day - 1] || { title: "REST DAY", desc: "Maintain baseline protocols.", steps: [] };
         document.getElementById('current-mission-text').textContent = mission.title || "NO MISSION";
         
+        if (!STATE.protocol.missionData) STATE.protocol.missionData = {};
+        if (!STATE.protocol.missionData[day]) STATE.protocol.missionData[day] = {};
+
         const stepsContainer = document.getElementById('current-mission-steps');
         if (stepsContainer && mission.steps) {
-            stepsContainer.innerHTML = mission.steps.map(s => 
-                `<div class="flex items-start gap-4 text-[11px] font-mono border-l-2 border-safetyOrange pl-3 py-1"><span class="text-safetyOrange font-bold whitespace-nowrap">[${s.time}]</span> <span class="opacity-80">${s.task}</span></div>`
-            ).join('');
+            stepsContainer.innerHTML = '';
+            mission.steps.forEach((step, stepIdx) => {
+                const data = STATE.protocol.missionData[day][stepIdx] || { checked: false, note: '' };
+                const lockStatus = checkTimeLock(step.time);
+                const isLocked = lockStatus.isLocked && !data.checked;
+
+                const div = document.createElement('div');
+                div.className = "flex flex-col gap-2 mb-4 border-l-2 border-safetyOrange pl-3 py-1";
+                div.innerHTML = `
+                    <div class="flex items-start gap-4 text-[11px] font-mono">
+                        <input type="checkbox" ${data.checked ? 'checked' : ''} ${isLocked ? 'disabled' : ''}
+                            onchange="updateMissionData(${day}, ${stepIdx}, 'checked', this.checked)"
+                            class="mt-1 w-4 h-4 accent-safetyOrange cursor-pointer disabled:opacity-30">
+                        <div class="flex flex-col gap-1">
+                            <div>
+                                <span class="text-safetyOrange font-bold whitespace-nowrap">[${step.time}]</span>
+                                <span class="${data.checked ? 'opacity-40 line-through' : 'opacity-80'}">${step.task}</span>
+                            </div>
+                            <input type="text" value="${data.note || ''}" ${isLocked ? 'disabled' : ''}
+                                onchange="updateMissionData(${day}, ${stepIdx}, 'note', this.value)"
+                                placeholder="Log note..."
+                                class="bg-transparent border-b border-white/10 outline-none text-[9px] focus:border-safetyOrange transition-colors w-full">
+                        </div>
+                    </div>
+                `;
+                stepsContainer.appendChild(div);
+            });
         }
     }
 }
@@ -547,7 +575,7 @@ function renderMissionLog(currentDay) {
             dayCard.innerHTML = `
                 <div class="absolute -top-3 left-6 px-4 py-1 bg-safetyOrange text-white font-bold text-[9px] uppercase tracking-widest rounded-full shadow-led-glow">TODAY'S MISSIONS</div>
                 <h4 class="font-mono text-2xl font-bold uppercase tracking-tighter text-primaryText mb-2">${mission.title}</h4>
-                <p class="font-mono text-[11px] opacity-80 mb-6 border-l-2 border-safetyOrange pl-3">${mission.desc}</p>
+                <p class="font-mono text-[11px] opacity-80 mb-6 border-l-2 border-safetyOrange pl-3">${mission.desc || 'No specific parameters for today.'}</p>
                 <div class="space-y-4 flex-grow custom-scrollbar overflow-y-auto pr-4" id="current-day-steps"></div>
             `;
             if (currentDayContainer) currentDayContainer.appendChild(dayCard);
@@ -556,7 +584,7 @@ function renderMissionLog(currentDay) {
             dayCard.className = `p-6 rounded-2xl transition-all neumorph-sunken relative ${past ? 'opacity-40' : 'opacity-20'}`;
             dayCard.innerHTML = `
                 <h4 class="font-mono text-xs font-bold uppercase text-safetyOrange mb-1">${mission.title}</h4>
-                <p class="font-mono text-[9px] opacity-80 mb-4">${mission.desc}</p>
+                <p class="font-mono text-[9px] opacity-80 mb-4">${mission.desc || ''}</p>
                 <div class="space-y-2 opacity-80" id="other-day-steps-${day}"></div>
             `;
             if (fullListContainer) fullListContainer.appendChild(dayCard);
@@ -920,27 +948,45 @@ async function checkDayCompletion(dayIndex) {
             const { leveledUp, profile } = window.SovereignStore.addXP(250);
             if (leveledUp) triggerLevelUp(profile.Proficiency_Level);
         }
+    } else {
+        window.SovereignStore.logCompliance(dayIndex, false);
     }
 }
 
 async function logHabit(habitId) {
     const habit = STATE.protocol.targetHabits.find(h => h.id === habitId);
-    const { isLocked } = checkTimeLock(habit.target_time);
-    if (isLocked) return;
 
     const startDate = new Date(STATE.protocol.startDate);
     const today = new Date();
     const currentDay = Math.ceil(Math.abs(today - startDate) / (1000 * 60 * 60 * 24)) || 1;
 
     if (!STATE.protocol.dailyLogs[currentDay]) STATE.protocol.dailyLogs[currentDay] = {};
-    if (STATE.protocol.dailyLogs[currentDay][habitId]) return;
 
-    STATE.protocol.dailyLogs[currentDay][habitId] = true;
-    habit.streak = (habit.streak || 0) + 1;
+    const isLogged = STATE.protocol.dailyLogs[currentDay][habitId];
+    const { isLocked } = checkTimeLock(habit.target_time);
 
-    // Gamification System Rewards
-    const { leveledUp: l1, profile: p1 } = window.SovereignStore.addXP(100);
-    if (l1) triggerLevelUp(p1.Proficiency_Level);
+    // Toggle logic: If logged, allow un-logging. If not logged, must be within window.
+    if (isLogged) {
+        STATE.protocol.dailyLogs[currentDay][habitId] = false;
+        habit.streak = Math.max(0, (habit.streak || 0) - 1);
+    } else {
+        if (isLocked) return;
+
+        // Prevent XP exploit if previously toggled off today
+        const alreadyRewarded = STATE.protocol.dailyLogs[currentDay][habitId] === false && STATE.protocol.dailyLogs[currentDay].rewarded_today?.[habitId];
+
+        STATE.protocol.dailyLogs[currentDay][habitId] = true;
+        habit.streak = (habit.streak || 0) + 1;
+
+        // Gamification System Rewards (only for checking, and only once per day)
+        if (!alreadyRewarded) {
+            const { leveledUp: l1, profile: p1 } = window.SovereignStore.addXP(100);
+            if (l1) triggerLevelUp(p1.Proficiency_Level);
+
+            if (!STATE.protocol.dailyLogs[currentDay].rewarded_today) STATE.protocol.dailyLogs[currentDay].rewarded_today = {};
+            STATE.protocol.dailyLogs[currentDay].rewarded_today[habitId] = true;
+        }
+    }
 
     checkDayCompletion(currentDay);
 
@@ -1077,6 +1123,7 @@ function startSTT() {
 }
 
 async function saveDreamLog() {
+    const title = document.getElementById('dream-title').value;
     const tags = document.getElementById('dream-tags').value;
     const lucidity = document.getElementById('dream-lucidity').value;
     const affect = document.getElementById('dream-affect').value;
@@ -1090,7 +1137,7 @@ async function saveDreamLog() {
 
     const logId = STATE.currentLogId || `log_${Date.now()}`;
 
-    STATE.dreamLogs[logId] = { tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
+    STATE.dreamLogs[logId] = { title, tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
     await window.SovereignVault.set('dreamLogs', STATE.dreamLogs);
 
     // Gamification Reward logic
@@ -1108,6 +1155,7 @@ async function saveDreamLog() {
 
     // Close and reset
     UI.crt.logger.classList.add('hidden');
+    document.getElementById('dream-title').value = '';
     document.getElementById('dream-tags').value = '';
     document.getElementById('dream-lucidity').value = '5';
     document.getElementById('dream-affect').value = '';
