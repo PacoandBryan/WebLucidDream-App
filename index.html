@@ -540,6 +540,11 @@
                 </div>
             </div>
 
+            <!-- Habit Cards Container -->
+            <div id="habit-cards-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mt-12">
+                <!-- Habit cards injected via JS -->
+            </div>
+
             <!-- 90-Day Mission Log Panel -->
             <div class="mt-16 bolted-module p-12">
                 <div class="screw top-4 left-4"></div><div class="screw top-4 right-4"></div>
@@ -690,6 +695,9 @@
                     [ VOICE_TO_TEXT ]
                 </button>
             </div>
+
+            <p class="mb-2 font-mono text-xs">> DREAM TITLE:</p>
+            <input type="text" id="dream-title" class="w-full bg-transparent border-b border-[#33ff33] text-[#33ff33] outline-none mb-6 font-mono" placeholder="Title of the narrative...">
             
             <textarea id="dream-narrative" class="w-full h-40 bg-black/40 border border-[#33ff33]/30 p-4 text-[#33ff33] font-mono text-sm outline-none mb-4 focus:border-[#33ff33] transition-all" placeholder="Enter full narrative here..."></textarea>
             

@@ -325,8 +325,13 @@ function renderArchive() {
     } else {
         sortedTags.forEach(([tag, count]) => {
             const el = document.createElement('span');
-            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full';
+            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full cursor-pointer hover:bg-[#c084fc]/40 transition-colors';
             el.textContent = `#${tag} (${count})`;
+            el.onclick = () => {
+                const searchInput = document.getElementById('ledger-search-input');
+                searchInput.value = tag;
+                window.filterLedger(tag);
+            };
             dominantTagsContainer.appendChild(el);
         });
     }
@@ -421,9 +426,10 @@ window.filterLedger = function(query) {
         
         div.innerHTML = `
             <div class="flex justify-between items-baseline mb-1">
-                <span class="font-bold text-safetyOrange font-mono text-xs">LUSK: ${log.lucidity}/10</span>
+                <span class="font-bold text-safetyOrange font-mono text-xs">${log.title || 'UNTITLED_LOG'}</span>
                 <span class="font-mono text-[9px] opacity-40">${dateStr}</span>
             </div>
+            <div class="font-mono text-[9px] text-[#c084fc] mb-2 uppercase tracking-widest">LUSK: ${log.lucidity}/10</div>
             <p class="font-mono text-[10px] text-[#e9d5ff]/80 leading-relaxed">${previewText}</p>
             <div class="font-mono text-[8.5px] text-[#33ff33] mt-2 opacity-80 uppercase tracking-widest">${(log.tags||'').substring(0, 50)}${(log.tags||'').length > 50 ? '...' : ''}</div>
         `;
@@ -441,6 +447,7 @@ window.openLedgerView = function(logData) {
 
     const d = new Date(logData.timestamp);
     document.getElementById('ledger-read-date').textContent = isNaN(d.getTime()) ? 'DATE: UNKNOWN' : `DATE: ${d.toISOString().split('T')[0]}`;
+    document.getElementById('ledger-read-date').textContent += ` | ${logData.title || 'UNTITLED_LOG'}`;
     document.getElementById('ledger-read-lucidity').textContent = logData.lucidity;
     document.getElementById('ledger-read-words').textContent = logData.words;
     document.getElementById('ledger-read-narrative').textContent = logData.narrative;
@@ -485,6 +492,7 @@ window.editDreamLog = function() {
     // Open Dream Logger with existing data
     window.openDreamLogger();
 
+    document.getElementById('dream-title').value = log.title || '';
     document.getElementById('dream-tags').value = log.tags || '';
     document.getElementById('dream-lucidity').value = log.lucidity || 5;
     document.getElementById('dream-affect').value = log.affect || '';
