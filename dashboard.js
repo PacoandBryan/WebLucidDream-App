@@ -630,12 +630,13 @@ function renderMissionLog(currentDay) {
                             <div class="led-indicator ${indicatorClass} w-2 h-2 rounded-full"></div>
                         </div>
                     </div>
-                    <div class="pl-9">
+                    <div class="pl-9 relative">
                         <input type="text" id="mission-note-${day}-${stepIdx}" value="${data.note || ''}" ${disabledAttr}
                             onchange="updateMissionData(${day}, ${stepIdx}, 'note', this.value)"
-                            oninput="this.style.borderColor = ''; this.style.boxShadow = '';"
+                            oninput="this.style.borderColor = ''; this.style.boxShadow = ''; const counter = document.getElementById('note-counter-${day}-${stepIdx}'); if(counter) counter.textContent = this.value.length + '/10';"
                             placeholder="${isLocked && !data.checked ? 'Data link offline...' : 'Enter system data / log note...'}" 
                             class="w-full bg-transparent border-b border-primaryText/10 outline-none font-mono text-[10px] text-primaryText focus:border-safetyOrange transition-colors py-1 ${disabledAttr ? 'cursor-not-allowed' : ''}">
+                        <div id="note-counter-${day}-${stepIdx}" class="absolute right-0 bottom-1 font-mono text-[8px] opacity-30">${(data.note || '').length}/10</div>
                     </div>
                 `;
                 stepsContainer.appendChild(stepCard);
@@ -668,14 +669,14 @@ window.updateMissionData = async function(day, stepIdx, field, value) {
         const noteInput = document.getElementById(`mission-note-${day}-${stepIdx}`);
         const currentNote = noteInput ? noteInput.value.trim() : STATE.protocol.missionData[day][stepIdx].note.trim();
         
-        if (!currentNote) {
-            showCRT("> [ SYSTEM ERROR ]\n> DATA LOG NOTE REQUIRED TO COMMIT MISSION.");
+        if (currentNote.length < 10) {
+            showCRT("> [ SYSTEM ERROR ]\n> DATA LOG NOTE TOO SHORT.\n> MINIMUM 10 CHARACTERS REQUIRED.");
             if (noteInput) {
                 noteInput.style.borderColor = '#ff4757';
                 noteInput.style.boxShadow = '0 0 10px rgba(255, 71, 87, 0.5)';
                 noteInput.classList.add('animate-pulse');
                 setTimeout(() => noteInput.classList.remove('animate-pulse'), 2000);
-                noteInput.placeholder = '[ SYSTEM ERROR: DATA LOG REQUIRED TO FINISH MISSION ]';
+                noteInput.placeholder = '[ SYSTEM ERROR: DATA LOG MIN 10 CHARS ]';
                 noteInput.focus();
             }
             
@@ -714,6 +715,11 @@ function renderProficiencyUI() {
     const profile = window.SovereignStore.getProfile();
     document.getElementById('user-level-display').textContent = profile.Proficiency_Level;
     document.getElementById('user-xp-display').textContent = `${profile.User_XP} XP`;
+
+    // Update XP Bar
+    const xpIntoLevel = profile.User_XP % 500;
+    const xpBar = document.getElementById('user-xp-bar');
+    if (xpBar) xpBar.style.width = `${(xpIntoLevel / 500) * 100}%`;
 
     // Calculate LUSK (Average Lucidity) & LuCiD scale (proxy: avg words / 100 max)
     let totalLucidity = 0;
@@ -1077,6 +1083,7 @@ function startSTT() {
 }
 
 async function saveDreamLog() {
+    const title = document.getElementById('dream-title').value;
     const tags = document.getElementById('dream-tags').value;
     const lucidity = document.getElementById('dream-lucidity').value;
     const affect = document.getElementById('dream-affect').value;
@@ -1090,7 +1097,7 @@ async function saveDreamLog() {
 
     const logId = STATE.currentLogId || `log_${Date.now()}`;
 
-    STATE.dreamLogs[logId] = { tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
+    STATE.dreamLogs[logId] = { title, tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
     await window.SovereignVault.set('dreamLogs', STATE.dreamLogs);
 
     // Gamification Reward logic
@@ -1108,6 +1115,7 @@ async function saveDreamLog() {
 
     // Close and reset
     UI.crt.logger.classList.add('hidden');
+    document.getElementById('dream-title').value = '';
     document.getElementById('dream-tags').value = '';
     document.getElementById('dream-lucidity').value = '5';
     document.getElementById('dream-affect').value = '';

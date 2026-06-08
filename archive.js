@@ -325,8 +325,15 @@ function renderArchive() {
     } else {
         sortedTags.forEach(([tag, count]) => {
             const el = document.createElement('span');
-            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full';
+            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full cursor-pointer hover:bg-[#c084fc]/40 transition-colors';
             el.textContent = `#${tag} (${count})`;
+            el.onclick = () => {
+                const searchInput = document.getElementById('ledger-search-input');
+                if (searchInput) {
+                    searchInput.value = tag;
+                    window.filterLedger(tag);
+                }
+            };
             dominantTagsContainer.appendChild(el);
         });
     }
@@ -413,6 +420,7 @@ window.filterLedger = function(query) {
         const d = new Date(log.timestamp);
         const dateStr = isNaN(d.getTime()) ? 'UNKNOWN DATE' : d.toISOString().split('T')[0];
         
+        const displayTitle = log.title || (log.narrative || '').slice(0, 30) + (log.narrative.length > 30 ? '...' : '');
         const previewText = (log.narrative || '').slice(0, 80) + '...';
         
         const div = document.createElement('div');
@@ -421,9 +429,10 @@ window.filterLedger = function(query) {
         
         div.innerHTML = `
             <div class="flex justify-between items-baseline mb-1">
-                <span class="font-bold text-safetyOrange font-mono text-xs">LUSK: ${log.lucidity}/10</span>
+                <span class="font-bold text-safetyOrange font-mono text-xs">${displayTitle}</span>
                 <span class="font-mono text-[9px] opacity-40">${dateStr}</span>
             </div>
+            <div class="font-mono text-[10px] text-white opacity-50 mb-1 uppercase tracking-widest">LUSK: ${log.lucidity}/10</div>
             <p class="font-mono text-[10px] text-[#e9d5ff]/80 leading-relaxed">${previewText}</p>
             <div class="font-mono text-[8.5px] text-[#33ff33] mt-2 opacity-80 uppercase tracking-widest">${(log.tags||'').substring(0, 50)}${(log.tags||'').length > 50 ? '...' : ''}</div>
         `;
@@ -485,6 +494,7 @@ window.editDreamLog = function() {
     // Open Dream Logger with existing data
     window.openDreamLogger();
 
+    document.getElementById('dream-title').value = log.title || '';
     document.getElementById('dream-tags').value = log.tags || '';
     document.getElementById('dream-lucidity').value = log.lucidity || 5;
     document.getElementById('dream-affect').value = log.affect || '';
