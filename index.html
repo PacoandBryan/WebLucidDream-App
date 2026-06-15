@@ -321,6 +321,9 @@
             </div>
 
             <div class="flex justify-center mt-12">
+                <button onclick="backToDiagnostic()" class="px-8 py-8 bolted-module font-bold uppercase tracking-[0.3em] text-[10px] opacity-50 hover:opacity-100 transition-all mr-4">
+                    [ BACK TO SCAN ]
+                </button>
                 <button onclick="proceedToPaywall()" class="px-16 py-8 bolted-module font-bold uppercase tracking-[0.3em] text-xs hover:shadow-pressed active:translate-y-[2px]">
                     [ PROCEED TO ENCRYPTION ]
                 </button>
@@ -422,7 +425,7 @@
             </div>
 
             <div class="flex gap-4">
-                <button onclick="showPhase('PREVIEW_2')" class="w-1/3 py-6 neumorph-card rounded-2xl font-bold text-[10px] uppercase tracking-widest opacity-50 hover:opacity-100 transition-all">
+                <button onclick="STATE.isEditingTimes ? showPhase('DASHBOARD') : showPhase('PREVIEW_2')" class="w-1/3 py-6 neumorph-card rounded-2xl font-bold text-[10px] uppercase tracking-widest opacity-50 hover:opacity-100 transition-all">
                     [ BACK ]
                 </button>
                 <button onclick="unlockDashboard()" class="w-2/3 py-6 neumorph-card rounded-2xl font-bold text-sm uppercase tracking-widest hover:shadow-pressed active:translate-y-[2px] transition-all">
@@ -450,7 +453,12 @@
             <header class="flex justify-between items-end mb-16">
                 <div>
                     <h1 class="text-6xl font-bold tracking-tighter">Your Dream Dashboard.</h1>
-                    <p class="font-mono text-[11px] opacity-50 mt-4 uppercase">User_001 // Day: <span id="current-day-label">01</span> / 90 // Status: <span class="text-safetyOrange">Plan Active</span></p>
+                    <div class="flex items-center gap-4 mt-4">
+                        <p class="font-mono text-[11px] opacity-50 uppercase">User_001 // Day: <span id="current-day-label">01</span> / 90 // Status: <span class="text-safetyOrange">Plan Active</span></p>
+                        <button onclick="showTimeSetup(true)" class="px-6 py-3 bolted-module text-[10px] font-mono uppercase tracking-[0.3em] opacity-50 hover:opacity-100 transition-all">
+                            [ EDIT ANCHORS ]
+                        </button>
+                    </div>
                     
                     <div id="daily-mission-banner" class="mt-8 bolted-module p-6 bg-primaryText text-chassis">
                         <span class="font-mono text-[9px] uppercase tracking-widest text-safetyOrange mb-2 block">> CURRENT_DAILY_MISSION</span>
@@ -545,7 +553,12 @@
                 <div class="screw top-4 left-4"></div><div class="screw top-4 right-4"></div>
                 <div class="screw bottom-4 left-4"></div><div class="screw bottom-4 right-4"></div>
                 
-                <h3 class="text-3xl font-bold mb-6 tracking-tight">Full 90-Day Mission Log</h3>
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-3xl font-bold tracking-tight">Full 90-Day Mission Log</h3>
+                    <button onclick="scrollToToday()" class="px-6 py-3 bolted-module text-[10px] font-mono uppercase tracking-[0.3em] opacity-50 hover:opacity-100 transition-all">
+                        [ JUMP TO TODAY ]
+                    </button>
+                </div>
                 <p class="font-mono text-[11px] opacity-50 mb-10 border-l-2 border-safetyOrange pl-4">YOUR COMPLETE PROTOCOL. REVIEW TASKS AND FILL IN DATA LOGS.</p>
                 
                 <div id="full-plan-list" class="space-y-8 max-h-[70vh] overflow-y-auto custom-scrollbar pr-6">
