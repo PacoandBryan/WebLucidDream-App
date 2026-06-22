@@ -424,7 +424,8 @@ window.filterLedger = function(query) {
                 <span class="font-bold text-safetyOrange font-mono text-xs">LUSK: ${log.lucidity}/10</span>
                 <span class="font-mono text-[9px] opacity-40">${dateStr}</span>
             </div>
-            <p class="font-mono text-[10px] text-[#e9d5ff]/80 leading-relaxed">${previewText}</p>
+            <h4 class="font-bold text-[#e9d5ff] text-xs uppercase tracking-tight mb-1">${(log.title || 'UNTITLED_LOG').replace(/</g, "&lt;").replace(/>/g, "&gt;")}</h4>
+            <p class="font-mono text-[10px] text-[#e9d5ff]/60 leading-relaxed">${previewText}</p>
             <div class="font-mono text-[8.5px] text-[#33ff33] mt-2 opacity-80 uppercase tracking-widest">${(log.tags||'').substring(0, 50)}${(log.tags||'').length > 50 ? '...' : ''}</div>
         `;
         listContainer.appendChild(div);
@@ -441,6 +442,13 @@ window.openLedgerView = function(logData) {
 
     const d = new Date(logData.timestamp);
     document.getElementById('ledger-read-date').textContent = isNaN(d.getTime()) ? 'DATE: UNKNOWN' : `DATE: ${d.toISOString().split('T')[0]}`;
+
+    // Update Title if we add it to UI later, but for now let's just make sure it's available.
+    // We could replace the date with title or add it.
+    if (logData.title) {
+        document.getElementById('ledger-read-date').textContent += ` // ${logData.title.toUpperCase()}`;
+    }
+
     document.getElementById('ledger-read-lucidity').textContent = logData.lucidity;
     document.getElementById('ledger-read-words').textContent = logData.words;
     document.getElementById('ledger-read-narrative').textContent = logData.narrative;
@@ -485,6 +493,7 @@ window.editDreamLog = function() {
     // Open Dream Logger with existing data
     window.openDreamLogger();
 
+    document.getElementById('dream-title').value = log.title || '';
     document.getElementById('dream-tags').value = log.tags || '';
     document.getElementById('dream-lucidity').value = log.lucidity || 5;
     document.getElementById('dream-affect').value = log.affect || '';
