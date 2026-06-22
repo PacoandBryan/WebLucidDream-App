@@ -383,7 +383,8 @@ function updateHabitTime(id, time) {
 }
 
 async function unlockDashboard() {
-    const text = `> INITIALIZING SOVEREIGN ENGINE...
+    if (!STATE.isEditingTimes) {
+        const text = `> INITIALIZING SOVEREIGN ENGINE...
 > CALCULATING T-MIN: ${STATE.results.tMin}
 > SYNCHRONIZING CHRONOTYPES...
 > ANCHORING MISSION PARAMETERS...
@@ -394,13 +395,29 @@ async function unlockDashboard() {
 > 
 > READY. WELCOME TO SOVEREIGN MIND.`;
 
-    await showCRT(text, 3000);
+        await showCRT(text, 3000);
+    }
     
     // STATE.protocol is already generated in finalizeDiagnostic
     await window.SovereignVault.set('protocol', STATE.protocol);
     
+    STATE.isEditingTimes = false;
     showPhase('DASHBOARD');
     renderDashboard();
+}
+
+function editAnchors() {
+    STATE.isEditingTimes = true;
+    showTimeSetup();
+}
+
+function handleTimeSetupBack() {
+    if (STATE.isEditingTimes) {
+        STATE.isEditingTimes = false;
+        showPhase('DASHBOARD');
+    } else {
+        showPhase('PREVIEW_2');
+    }
 }
 
 // --- DASHBOARD ---
@@ -767,23 +784,33 @@ function renderProficiencyUI() {
 }
 
 async function showDayDiagnostic(day, log) {
-    const completed = Object.keys(log).length;
+    const counts = getRequiredTaskCounts(day);
+    const habitLogs = STATE.protocol.dailyLogs[day] || {};
+    const missionLogs = STATE.protocol.missionData?.[day] || {};
+
+    const habitsDone = Object.keys(habitLogs).filter(k => k !== 'perfect_bonus' && habitLogs[k] === true).length;
+    const missionsDone = Object.values(missionLogs).filter(m => m.checked === true).length;
+    const completedCount = habitsDone + missionsDone;
+
     const mission = STATE.protocol.dailyMissions && STATE.protocol.dailyMissions[day - 1];
     let missionText = "NO_MISSION_DATA";
     if (mission) {
         missionText = `${mission.title}\n> ${mission.desc}\n` + mission.steps.map(s => `>  [${s.time}] ${s.task}`).join('\n');
     }
     
+    const pct = counts.total > 0 ? Math.round((completedCount / counts.total) * 100) : 0;
+    const status = pct === 100 ? 'OPTIMAL' : (pct > 0 ? 'PARTIAL' : 'NO_DATA');
+
     const text = `> DIAGNOSTIC REPORT: DAY ${day}
 > MISSION: ${missionText}
-> STATUS: ${completed === 4 ? 'OPTIMAL' : (completed > 0 ? 'PARTIAL' : 'NO_DATA')}
-> COMPLETION: ${Math.round((completed/4)*100)}%
+> STATUS: ${status}
+> COMPLETION: ${pct}% (${completedCount}/${counts.total} TASKS)
 
 > LOGGED_HABITS:
 ${STATE.protocol.targetHabits.map(h => `- ${h.title}: ${log[h.id] ? '[OK]' : '[MISSING]'}`).join('\n')}
 
 > ANALYSIS:
-${completed === 4 ? 'Neuroplasticity window maximized.' : 'Sub-optimal engagement detected.'}`;
+${pct === 100 ? 'Neuroplasticity window maximized.' : 'Sub-optimal engagement detected.'}`;
     
     await showCRT(text, 0, true);
 }
@@ -862,7 +889,7 @@ function renderHabitCards() {
             </button>
             
             <div class="mt-6 flex justify-between items-center font-mono text-[8px] opacity-20 uppercase tracking-widest">
-                <span>Ref_ID: SM-0${Math.floor(Math.random()*900)+100}</span>
+                <span>Ref_ID: SM-0${habit.tier}-${habit.id.toUpperCase().slice(0, 4)}</span>
                 <span>Type: Industrial_Realism_v9</span>
             </div>
         `;
@@ -1077,6 +1104,7 @@ function startSTT() {
 }
 
 async function saveDreamLog() {
+    const title = document.getElementById('dream-title').value;
     const tags = document.getElementById('dream-tags').value;
     const lucidity = document.getElementById('dream-lucidity').value;
     const affect = document.getElementById('dream-affect').value;
@@ -1090,7 +1118,7 @@ async function saveDreamLog() {
 
     const logId = STATE.currentLogId || `log_${Date.now()}`;
 
-    STATE.dreamLogs[logId] = { tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
+    STATE.dreamLogs[logId] = { title, tags, lucidity, affect, words, narrative, timestamp: new Date().toISOString() };
     await window.SovereignVault.set('dreamLogs', STATE.dreamLogs);
 
     // Gamification Reward logic
@@ -1108,6 +1136,7 @@ async function saveDreamLog() {
 
     // Close and reset
     UI.crt.logger.classList.add('hidden');
+    document.getElementById('dream-title').value = '';
     document.getElementById('dream-tags').value = '';
     document.getElementById('dream-lucidity').value = '5';
     document.getElementById('dream-affect').value = '';
@@ -1266,6 +1295,8 @@ window.showProtocolPreview = showProtocolPreview;
 window.showTimeSetup = showTimeSetup;
 window.updateHabitTime = updateHabitTime;
 window.unlockDashboard = unlockDashboard;
+window.editAnchors = editAnchors;
+window.handleTimeSetupBack = handleTimeSetupBack;
 window.logHabit = logHabit;
 window.handleEmergencyEject = handleEmergencyEject;
 window.openDreamLogger = openDreamLogger;
