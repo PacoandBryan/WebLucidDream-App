@@ -320,7 +320,10 @@
                 </div>
             </div>
 
-            <div class="flex justify-center mt-12">
+            <div class="flex justify-center gap-8 mt-12">
+                <button onclick="showPhase('DIAGNOSTIC')" class="px-8 py-8 bolted-module font-bold uppercase tracking-[0.3em] text-[10px] opacity-50 hover:opacity-100 transition-all">
+                    [ BACK TO SCAN ]
+                </button>
                 <button onclick="proceedToPaywall()" class="px-16 py-8 bolted-module font-bold uppercase tracking-[0.3em] text-xs hover:shadow-pressed active:translate-y-[2px]">
                     [ PROCEED TO ENCRYPTION ]
                 </button>
@@ -516,6 +519,11 @@
                 </div>
             </header>
 
+            <!-- Habit Cards Section -->
+            <div id="habit-cards-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-8 mb-16">
+                <!-- Habit cards injected via JS -->
+            </div>
+
             <div class="grid xl:grid-cols-4 gap-12">
                 <!-- 90-Day Heatmap Panel -->
                 <div class="xl:col-span-1 bolted-module p-8">
@@ -545,7 +553,12 @@
                 <div class="screw top-4 left-4"></div><div class="screw top-4 right-4"></div>
                 <div class="screw bottom-4 left-4"></div><div class="screw bottom-4 right-4"></div>
                 
-                <h3 class="text-3xl font-bold mb-6 tracking-tight">Full 90-Day Mission Log</h3>
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-3xl font-bold tracking-tight">Full 90-Day Mission Log</h3>
+                    <button onclick="jumpToToday()" class="px-6 py-2 bolted-module text-[9px] font-mono uppercase tracking-widest hover:text-safetyOrange transition-all">
+                        [ JUMP TO TODAY ]
+                    </button>
+                </div>
                 <p class="font-mono text-[11px] opacity-50 mb-10 border-l-2 border-safetyOrange pl-4">YOUR COMPLETE PROTOCOL. REVIEW TASKS AND FILL IN DATA LOGS.</p>
                 
                 <div id="full-plan-list" class="space-y-8 max-h-[70vh] overflow-y-auto custom-scrollbar pr-6">

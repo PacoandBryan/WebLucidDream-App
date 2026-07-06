@@ -147,7 +147,14 @@ window.SovereignStore = {
         const profile = this.getProfile();
         if (profile.Last_Completed_Day === dayIndex) return; // Already counted today
 
-        profile.Current_Streak++;
+        // If it's the first completion or consecutive day
+        if (!profile.Last_Completed_Day || dayIndex === profile.Last_Completed_Day + 1) {
+            profile.Current_Streak++;
+        } else {
+            // Gap detected, reset streak to 1
+            profile.Current_Streak = 1;
+        }
+
         profile.Last_Completed_Day = dayIndex;
         this.set('profile', profile);
     },
