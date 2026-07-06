@@ -520,12 +520,110 @@ function render90DayHeatmap(currentDay) {
     document.getElementById('compliance-pct').textContent = `${Math.round(compliancePct)}%`;
 }
 
+function renderStepElement(day, step, stepIdx, isCurrent, currentDay, suffix = '') {
+    const data = STATE.protocol.missionData[day][stepIdx] || { checked: false, note: '' };
+
+    let isLocked = false;
+    let statusLabel = '';
+    let statusColor = 'text-primaryText';
+    let indicatorClass = '';
+
+    if (data.checked) {
+        isLocked = true;
+        statusLabel = 'LOGGED';
+        statusColor = 'text-[#33ff33]';
+        indicatorClass = 'led-active';
+    } else if (day < currentDay) {
+        isLocked = true;
+        statusLabel = 'SYS_FAIL';
+        statusColor = 'text-safetyOrange';
+        indicatorClass = 'led-fail';
+    } else if (day > currentDay) {
+        isLocked = true;
+        statusLabel = 'OFFLINE';
+        statusColor = 'opacity-40';
+        indicatorClass = 'bg-primaryText/20';
+    } else {
+        const lockStatus = checkTimeLock(step.time);
+        isLocked = lockStatus.isLocked;
+        statusLabel = lockStatus.label;
+        if (lockStatus.status === 'ACTIVE') {
+            statusColor = 'text-safetyOrange';
+            indicatorClass = 'led-active animate-pulse';
+        } else if (lockStatus.status === 'FAIL') {
+            statusColor = 'text-safetyOrange';
+            indicatorClass = 'led-fail';
+        } else {
+            statusColor = 'opacity-40';
+            indicatorClass = 'bg-primaryText/20';
+        }
+    }
+
+    const checkedAttr = data.checked ? 'checked' : '';
+    const disabledAttr = (isLocked && !data.checked) ? 'disabled' : '';
+    const sanitizedNote = (data.note || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+    const stepCard = document.createElement('div');
+    if (isCurrent) {
+        stepCard.className = `p-5 rounded-xl ${isLocked && !data.checked ? 'neumorph-sunken opacity-60' : 'bg-chassis neumorph-card'} flex flex-col gap-3 transition-all`;
+    } else {
+        stepCard.className = `p-3 rounded-lg border border-primaryText/5 bg-transparent flex flex-col gap-2`;
+    }
+
+    stepCard.innerHTML = `
+        <div class="flex justify-between items-start">
+            <div class="flex items-start gap-4">
+                <input type="checkbox" ${checkedAttr} ${disabledAttr}
+                    onchange="updateMissionData(${day}, ${stepIdx}, 'checked', this.checked)"
+                    class="mt-1 w-5 h-5 accent-safetyOrange ${disabledAttr ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'} mission-checkbox-${day}-${stepIdx}">
+                <div class="flex-grow font-mono ${isCurrent ? 'text-xs' : 'text-[10px]'}">
+                    <span class="${statusColor} font-bold whitespace-nowrap">[${step.time}]</span>
+                    <span class="${data.checked ? 'opacity-40 line-through' : 'opacity-80'}">${step.task}</span>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 ml-4 font-mono text-[9px] uppercase tracking-widest font-bold">
+                <span class="${statusColor}">${statusLabel}</span>
+                <div class="led-indicator ${indicatorClass} w-2 h-2 rounded-full"></div>
+            </div>
+        </div>
+        <div class="pl-9 relative">
+            <input type="text" id="mission-note-${day}-${stepIdx}${suffix}" value="${sanitizedNote}" ${disabledAttr}
+                onchange="updateMissionData(${day}, ${stepIdx}, 'note', this.value)"
+                oninput="updateNoteUI(${day}, ${stepIdx}, this.value)"
+                placeholder="${isLocked && !data.checked ? 'Data link offline...' : 'Enter system data / log note (min 10 chars)...'}"
+                class="w-full bg-transparent border-b border-primaryText/10 outline-none font-mono text-[10px] text-primaryText focus:border-safetyOrange transition-colors py-1 ${disabledAttr ? 'cursor-not-allowed' : ''} mission-input-${day}-${stepIdx}">
+            <div id="mission-note-counter-${day}-${stepIdx}${suffix}" class="absolute right-0 bottom-1 font-mono text-[8px] opacity-30 mission-counter-${day}-${stepIdx}">
+                ${sanitizedNote.length}/10
+            </div>
+        </div>
+    `;
+    return stepCard;
+}
+
+function updateNoteUI(day, stepIdx, value) {
+    const counters = document.querySelectorAll(`.mission-counter-${day}-${stepIdx}`);
+    counters.forEach(counter => {
+        counter.textContent = `${value.length}/10`;
+        counter.classList.toggle('text-safetyOrange', value.length < 10);
+        counter.classList.toggle('opacity-30', value.length >= 10);
+    });
+
+    const inputs = document.querySelectorAll(`.mission-input-${day}-${stepIdx}`);
+    inputs.forEach(input => {
+        if (input.value !== value) input.value = value;
+        input.style.borderColor = '';
+        input.style.boxShadow = '';
+    });
+}
+
 function renderMissionLog(currentDay) {
     const fullListContainer = document.getElementById('full-plan-list');
     const currentDayContainer = document.getElementById('current-day-log-container');
+    const bannerSteps = document.getElementById('current-mission-steps');
     
     if (fullListContainer) fullListContainer.innerHTML = '';
     if (currentDayContainer) currentDayContainer.innerHTML = '';
+    if (bannerSteps) bannerSteps.innerHTML = '';
 
     if (!STATE.protocol.missionData) {
         STATE.protocol.missionData = {};
@@ -551,94 +649,45 @@ function renderMissionLog(currentDay) {
                 <div class="space-y-4 flex-grow custom-scrollbar overflow-y-auto pr-4" id="current-day-steps"></div>
             `;
             if (currentDayContainer) currentDayContainer.appendChild(dayCard);
-        } else {
-            const past = day < currentDay;
-            dayCard.className = `p-6 rounded-2xl transition-all neumorph-sunken relative ${past ? 'opacity-40' : 'opacity-20'}`;
-            dayCard.innerHTML = `
-                <h4 class="font-mono text-xs font-bold uppercase text-safetyOrange mb-1">${mission.title}</h4>
-                <p class="font-mono text-[9px] opacity-80 mb-4">${mission.desc}</p>
-                <div class="space-y-2 opacity-80" id="other-day-steps-${day}"></div>
-            `;
-            if (fullListContainer) fullListContainer.appendChild(dayCard);
+
+            // Also render in the top banner if steps exist
+            if (bannerSteps && mission.steps) {
+                mission.steps.forEach((step, stepIdx) => {
+                    const data = STATE.protocol.missionData[day][stepIdx] || { checked: false };
+                    const bannerStep = document.createElement('div');
+                    bannerStep.className = "flex items-start gap-4 text-[11px] font-mono border-l-2 border-safetyOrange pl-3 py-1";
+                    bannerStep.innerHTML = `
+                        <span class="text-safetyOrange font-bold whitespace-nowrap">[${step.time}]</span>
+                        <span class="${data.checked ? 'opacity-40 line-through' : 'opacity-80'}">${step.task}</span>
+                    `;
+                    bannerSteps.appendChild(bannerStep);
+                });
+            }
         }
 
-        const stepsContainer = isCurrent ? dayCard.querySelector('#current-day-steps') : dayCard.querySelector(`#other-day-steps-${day}`);
+        // Always render in the full 90-day list
+        const past = day < currentDay;
+        const fullDayCard = document.createElement('div');
+        fullDayCard.id = `mission-day-${day}`;
+        fullDayCard.className = `p-6 rounded-2xl transition-all neumorph-sunken relative ${isCurrent ? 'border-2 border-safetyOrange/50' : (past ? 'opacity-40' : 'opacity-20')}`;
+        fullDayCard.innerHTML = `
+            <h4 class="font-mono text-xs font-bold uppercase text-safetyOrange mb-1">${mission.title}</h4>
+            <p class="font-mono text-[9px] opacity-80 mb-4">${mission.desc}</p>
+            <div class="space-y-2 opacity-80" id="full-day-steps-${day}"></div>
+        `;
+        if (fullListContainer) fullListContainer.appendChild(fullDayCard);
+
+        const stepsContainer = isCurrent ? dayCard.querySelector('#current-day-steps') : fullDayCard.querySelector(`#full-day-steps-${day}`);
+        const fullStepsContainer = isCurrent ? fullDayCard.querySelector(`#full-day-steps-${day}`) : null;
         
-        if (mission.steps && stepsContainer) {
+        if (mission.steps) {
             mission.steps.forEach((step, stepIdx) => {
-                const data = STATE.protocol.missionData[day][stepIdx] || { checked: false, note: '' };
-                
-                let isLocked = false;
-                let statusLabel = '';
-                let statusColor = 'text-primaryText';
-                let indicatorClass = '';
-
-                if (data.checked) {
-                    isLocked = true;
-                    statusLabel = 'LOGGED';
-                    statusColor = 'text-[#33ff33]';
-                    indicatorClass = 'led-active';
-                } else if (day < currentDay) {
-                    isLocked = true;
-                    statusLabel = 'SYS_FAIL';
-                    statusColor = 'text-safetyOrange';
-                    indicatorClass = 'led-fail';
-                } else if (day > currentDay) {
-                    isLocked = true;
-                    statusLabel = 'OFFLINE';
-                    statusColor = 'opacity-40';
-                    indicatorClass = 'bg-primaryText/20';
-                } else {
-                    const lockStatus = checkTimeLock(step.time);
-                    isLocked = lockStatus.isLocked;
-                    statusLabel = lockStatus.label;
-                    if (lockStatus.status === 'ACTIVE') {
-                        statusColor = 'text-safetyOrange';
-                        indicatorClass = 'led-active animate-pulse';
-                    } else if (lockStatus.status === 'FAIL') {
-                        statusColor = 'text-safetyOrange';
-                        indicatorClass = 'led-fail';
-                    } else {
-                        statusColor = 'opacity-40';
-                        indicatorClass = 'bg-primaryText/20';
-                    }
+                if (stepsContainer) {
+                    stepsContainer.appendChild(renderStepElement(day, step, stepIdx, isCurrent, currentDay, '-active'));
                 }
-
-                const checkedAttr = data.checked ? 'checked' : '';
-                const disabledAttr = (isLocked && !data.checked) ? 'disabled' : '';
-                
-                const stepCard = document.createElement('div');
-                if (isCurrent) {
-                    stepCard.className = `p-5 rounded-xl ${isLocked && !data.checked ? 'neumorph-sunken opacity-60' : 'bg-chassis neumorph-card'} flex flex-col gap-3 transition-all`;
-                } else {
-                    stepCard.className = `p-3 rounded-lg border border-primaryText/5 bg-transparent flex flex-col gap-2`;
+                if (fullStepsContainer) {
+                    fullStepsContainer.appendChild(renderStepElement(day, step, stepIdx, false, currentDay, '-full'));
                 }
-
-                stepCard.innerHTML = `
-                    <div class="flex justify-between items-start">
-                        <div class="flex items-start gap-4">
-                            <input type="checkbox" ${checkedAttr} ${disabledAttr}
-                                onchange="updateMissionData(${day}, ${stepIdx}, 'checked', this.checked)"
-                                class="mt-1 w-5 h-5 accent-safetyOrange ${disabledAttr ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}">
-                            <div class="flex-grow font-mono ${isCurrent ? 'text-xs' : 'text-[10px]'}">
-                                <span class="${statusColor} font-bold whitespace-nowrap">[${step.time}]</span> 
-                                <span class="${data.checked ? 'opacity-40 line-through' : 'opacity-80'}">${step.task}</span>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0 ml-4 font-mono text-[9px] uppercase tracking-widest font-bold">
-                            <span class="${statusColor}">${statusLabel}</span>
-                            <div class="led-indicator ${indicatorClass} w-2 h-2 rounded-full"></div>
-                        </div>
-                    </div>
-                    <div class="pl-9">
-                        <input type="text" id="mission-note-${day}-${stepIdx}" value="${data.note || ''}" ${disabledAttr}
-                            onchange="updateMissionData(${day}, ${stepIdx}, 'note', this.value)"
-                            oninput="this.style.borderColor = ''; this.style.boxShadow = '';"
-                            placeholder="${isLocked && !data.checked ? 'Data link offline...' : 'Enter system data / log note...'}" 
-                            class="w-full bg-transparent border-b border-primaryText/10 outline-none font-mono text-[10px] text-primaryText focus:border-safetyOrange transition-colors py-1 ${disabledAttr ? 'cursor-not-allowed' : ''}">
-                    </div>
-                `;
-                stepsContainer.appendChild(stepCard);
             });
         }
     });
@@ -668,16 +717,17 @@ window.updateMissionData = async function(day, stepIdx, field, value) {
         const noteInput = document.getElementById(`mission-note-${day}-${stepIdx}`);
         const currentNote = noteInput ? noteInput.value.trim() : STATE.protocol.missionData[day][stepIdx].note.trim();
         
-        if (!currentNote) {
-            showCRT("> [ SYSTEM ERROR ]\n> DATA LOG NOTE REQUIRED TO COMMIT MISSION.");
-            if (noteInput) {
-                noteInput.style.borderColor = '#ff4757';
-                noteInput.style.boxShadow = '0 0 10px rgba(255, 71, 87, 0.5)';
-                noteInput.classList.add('animate-pulse');
-                setTimeout(() => noteInput.classList.remove('animate-pulse'), 2000);
-                noteInput.placeholder = '[ SYSTEM ERROR: DATA LOG REQUIRED TO FINISH MISSION ]';
-                noteInput.focus();
-            }
+        if (currentNote.length < 10) {
+            showCRT("> [ SYSTEM ERROR ]\n> DATA LOG NOTE (MIN 10 CHARS) REQUIRED TO COMMIT MISSION.");
+            const inputs = document.querySelectorAll(`.mission-input-${day}-${stepIdx}`);
+            inputs.forEach(input => {
+                input.style.borderColor = '#ff4757';
+                input.style.boxShadow = '0 0 10px rgba(255, 71, 87, 0.5)';
+                input.classList.add('animate-pulse');
+                setTimeout(() => input.classList.remove('animate-pulse'), 2000);
+                input.placeholder = '[ SYSTEM ERROR: 10+ CHARACTERS REQUIRED ]';
+            });
+            if (noteInput) noteInput.focus();
             
             // Revert checkbox check natively
             const startDate = new Date(STATE.protocol.startDate);
@@ -835,7 +885,7 @@ function renderHabitCards() {
             <div class="flex justify-between items-start mb-10 mt-4">
                 <div class="relative tooltip-trigger">
                     <span class="font-mono text-[9px] opacity-40 uppercase block tracking-tighter">
-                        Tier 0${habit.tier} // ${habit.id.toUpperCase()}
+                        Tier 0${habit.tier} // ${ (habit.id || '').toUpperCase() }
                     </span>
                     <h4 class="text-2xl font-bold uppercase tracking-tighter text-primaryText">
                         ${habit.tier === 3 ? '<span class="text-safetyOrange">RECOVERY:</span> ' : ''}${habit.title}
@@ -862,7 +912,7 @@ function renderHabitCards() {
             </button>
             
             <div class="mt-6 flex justify-between items-center font-mono text-[8px] opacity-20 uppercase tracking-widest">
-                <span>Ref_ID: SM-0${Math.floor(Math.random()*900)+100}</span>
+                <span>Ref_ID: SM-0${habit.tier}-${ (habit.id || '').toUpperCase().slice(0, 4) }</span>
                 <span>Type: Industrial_Realism_v9</span>
             </div>
         `;
@@ -1277,3 +1327,16 @@ window.exportVault = exportVault;
 window.importVault = importVault;
 window.closeCRT = closeCRT;
 window.showPhase = showPhase;
+
+window.jumpToToday = function() {
+    const startDate = new Date(STATE.protocol.startDate);
+    const today = new Date();
+    const currentDay = Math.ceil(Math.abs(today - startDate) / (1000 * 60 * 60 * 24)) || 1;
+
+    const todayEl = document.getElementById(`mission-day-${currentDay}`);
+    if (todayEl) {
+        todayEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        todayEl.classList.add('shadow-led-glow');
+        setTimeout(() => todayEl.classList.remove('shadow-led-glow'), 2000);
+    }
+};
