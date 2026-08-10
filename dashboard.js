@@ -56,6 +56,42 @@ async function init() {
     }
 }
 
+function goBackToScan() {
+    // Return to the diagnostic quiz phase at the last question
+    STATE.diagnosticStep = NeuroEngine.diagnosticFlow.length - 1;
+    showPhase('DIAGNOSTIC');
+    renderDiagnostic();
+}
+
+function jumpToToday() {
+    const startDate = new Date(STATE.protocol.startDate);
+    const today = new Date();
+    const currentDay = Math.ceil(Math.abs(today - startDate) / (1000 * 60 * 60 * 24)) || 1;
+
+    // In full-plan-list, we render all cards. But today's card is in currentDayContainer,
+    // and full-plan-list contains past and future days. We can find the closest rendered card.
+    // Let's scroll the full-plan-list container to the card for today's index or the closest after today.
+    const fullList = document.getElementById('full-plan-list');
+    if (!fullList) return;
+
+    // Check if we can find either mission-card-${currentDay} or we find card for currentDay - 1
+    let targetCard = document.getElementById(`mission-card-${currentDay}`);
+    if (!targetCard) {
+        // Since today is in currentDayContainer, let's look for day - 1 or day + 1 in full-plan-list
+        targetCard = document.getElementById(`mission-card-${currentDay + 1}`) || document.getElementById(`mission-card-${currentDay - 1}`);
+    }
+
+    if (targetCard) {
+        targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        // Pulse animation effect
+        targetCard.classList.add('ring-2', 'ring-safetyOrange', 'scale-[1.02]');
+        setTimeout(() => {
+            targetCard.classList.remove('ring-2', 'ring-safetyOrange', 'scale-[1.02]');
+        }, 1500);
+    }
+}
+
 function showPhase(phase) {
     Object.keys(UI.phases).forEach(p => {
         UI.phases[p].classList.toggle('active', p === phase);
@@ -301,7 +337,7 @@ async function verifyAndUnlock() {
             const blurContainer = document.getElementById('results-blur-container');
             if (blurContainer) {
                 blurContainer.classList.remove('blur-md', 'pointer-events-none');
-                const overlay = blurContainer.querySelector('.bg-black/10');
+                const overlay = blurContainer.querySelector('.bg-black\\/10');
                 if (overlay) overlay.remove();
             }
 
@@ -541,6 +577,7 @@ function renderMissionLog(currentDay) {
         }
 
         const dayCard = document.createElement('div');
+        dayCard.id = `mission-card-${day}`;
         
         if (isCurrent) {
             dayCard.className = `p-8 rounded-2xl border-2 border-safetyOrange neumorph-card shadow-led-glow relative h-full flex flex-col`;
@@ -614,6 +651,9 @@ function renderMissionLog(currentDay) {
                     stepCard.className = `p-3 rounded-lg border border-primaryText/5 bg-transparent flex flex-col gap-2`;
                 }
 
+                const noteLen = (data.note || '').length;
+                const counterColor = noteLen >= 10 ? 'text-[#33ff33]' : 'text-safetyOrange';
+
                 stepCard.innerHTML = `
                     <div class="flex justify-between items-start">
                         <div class="flex items-start gap-4">
@@ -630,12 +670,15 @@ function renderMissionLog(currentDay) {
                             <div class="led-indicator ${indicatorClass} w-2 h-2 rounded-full"></div>
                         </div>
                     </div>
-                    <div class="pl-9">
+                    <div class="pl-9 flex flex-col gap-1">
                         <input type="text" id="mission-note-${day}-${stepIdx}" value="${data.note || ''}" ${disabledAttr}
                             onchange="updateMissionData(${day}, ${stepIdx}, 'note', this.value)"
-                            oninput="this.style.borderColor = ''; this.style.boxShadow = '';"
+                            oninput="updateNoteCounter(this, ${day}, ${stepIdx})"
                             placeholder="${isLocked && !data.checked ? 'Data link offline...' : 'Enter system data / log note...'}" 
                             class="w-full bg-transparent border-b border-primaryText/10 outline-none font-mono text-[10px] text-primaryText focus:border-safetyOrange transition-colors py-1 ${disabledAttr ? 'cursor-not-allowed' : ''}">
+                        <div id="note-counter-${day}-${stepIdx}" class="text-[8px] font-mono uppercase text-right tracking-widest ${counterColor} ${isLocked && !data.checked ? 'hidden' : ''}">
+                            CHARACTERS: ${noteLen} / 10 Min
+                        </div>
                     </div>
                 `;
                 stepsContainer.appendChild(stepCard);
@@ -655,6 +698,26 @@ function renderMissionLog(currentDay) {
     }
 }
 
+function updateNoteCounter(inputEl, day, stepIdx) {
+    inputEl.style.borderColor = '';
+    inputEl.style.boxShadow = '';
+
+    const count = inputEl.value.length;
+    const counterDiv = document.getElementById(`note-counter-${day}-${stepIdx}`);
+    if (counterDiv) {
+        counterDiv.textContent = `CHARACTERS: ${count} / 10 Min`;
+        if (count >= 10) {
+            counterDiv.classList.remove('text-safetyOrange');
+            counterDiv.classList.add('text-[#33ff33]');
+        } else {
+            counterDiv.classList.add('text-safetyOrange');
+            counterDiv.classList.remove('text-[#33ff33]');
+        }
+    }
+}
+
+window.updateNoteCounter = updateNoteCounter;
+
 window.updateMissionData = async function(day, stepIdx, field, value) {
     if (!STATE.protocol.missionData[day]) {
         STATE.protocol.missionData[day] = {};
@@ -668,14 +731,14 @@ window.updateMissionData = async function(day, stepIdx, field, value) {
         const noteInput = document.getElementById(`mission-note-${day}-${stepIdx}`);
         const currentNote = noteInput ? noteInput.value.trim() : STATE.protocol.missionData[day][stepIdx].note.trim();
         
-        if (!currentNote) {
-            showCRT("> [ SYSTEM ERROR ]\n> DATA LOG NOTE REQUIRED TO COMMIT MISSION.");
+        if (currentNote.length < 10) {
+            showCRT("> [ SYSTEM ERROR ]\n> MINIMUM 10 CHARACTERS REQUIRED TO COMMIT MISSION.");
             if (noteInput) {
                 noteInput.style.borderColor = '#ff4757';
                 noteInput.style.boxShadow = '0 0 10px rgba(255, 71, 87, 0.5)';
                 noteInput.classList.add('animate-pulse');
                 setTimeout(() => noteInput.classList.remove('animate-pulse'), 2000);
-                noteInput.placeholder = '[ SYSTEM ERROR: DATA LOG REQUIRED TO FINISH MISSION ]';
+                noteInput.placeholder = '[ SYSTEM ERROR: DATA LOG (MIN 10 CHARS) REQUIRED ]';
                 noteInput.focus();
             }
             
@@ -816,9 +879,9 @@ function renderHabitCards() {
         const card = document.createElement('div');
         card.className = `bolted-module p-8 relative overflow-hidden ${habit.tier === 3 ? 'border-2 border-safetyOrange/50' : ''}`;
         
-        const isLogged = STATE.protocol.dailyLogs[currentDay]?.[habit.id];
+        const isLogged = STATE.protocol.dailyLogs[currentDay]?.[habit.id] === true;
         const { isLocked, status, label } = isLogged ? 
-            { isLocked: true, status: 'ACTIVE', label: 'LOGGED' } : 
+            { isLocked: false, status: 'ACTIVE', label: 'LOGGED (UNDO)' } :
             checkTimeLock(habit.target_time);
 
         card.innerHTML = `
@@ -862,7 +925,7 @@ function renderHabitCards() {
             </button>
             
             <div class="mt-6 flex justify-between items-center font-mono text-[8px] opacity-20 uppercase tracking-widest">
-                <span>Ref_ID: SM-0${Math.floor(Math.random()*900)+100}</span>
+                <span>Ref_ID: SM-0${habit.tier}-${habit.id.toUpperCase().slice(0, 4)}</span>
                 <span>Type: Industrial_Realism_v9</span>
             </div>
         `;
@@ -925,22 +988,49 @@ async function checkDayCompletion(dayIndex) {
 
 async function logHabit(habitId) {
     const habit = STATE.protocol.targetHabits.find(h => h.id === habitId);
-    const { isLocked } = checkTimeLock(habit.target_time);
-    if (isLocked) return;
 
     const startDate = new Date(STATE.protocol.startDate);
     const today = new Date();
     const currentDay = Math.ceil(Math.abs(today - startDate) / (1000 * 60 * 60 * 24)) || 1;
 
     if (!STATE.protocol.dailyLogs[currentDay]) STATE.protocol.dailyLogs[currentDay] = {};
-    if (STATE.protocol.dailyLogs[currentDay][habitId]) return;
+
+    const isCurrentlyLogged = STATE.protocol.dailyLogs[currentDay][habitId] === true;
+
+    if (isCurrentlyLogged) {
+        // Toggle off (un-logging)
+        STATE.protocol.dailyLogs[currentDay][habitId] = false;
+        habit.streak = Math.max(0, (habit.streak || 1) - 1);
+
+        // Remove perfect day bonus if it was set
+        if (STATE.protocol.dailyLogs[currentDay].perfect_bonus) {
+            STATE.protocol.dailyLogs[currentDay].perfect_bonus = false;
+            // Un-log compliance
+            window.SovereignStore.logCompliance(currentDay, false);
+        }
+
+        await window.SovereignVault.set('protocol', STATE.protocol);
+        renderDashboard();
+        return;
+    }
+
+    // Checking if time window allows logging
+    const { isLocked } = checkTimeLock(habit.target_time);
+    if (isLocked) return;
 
     STATE.protocol.dailyLogs[currentDay][habitId] = true;
     habit.streak = (habit.streak || 0) + 1;
 
-    // Gamification System Rewards
-    const { leveledUp: l1, profile: p1 } = window.SovereignStore.addXP(100);
-    if (l1) triggerLevelUp(p1.Proficiency_Level);
+    // Gamification System Rewards - anti-cheat: reward XP only once per habit per day
+    if (!STATE.protocol.dailyLogs[currentDay].rewarded_today) {
+        STATE.protocol.dailyLogs[currentDay].rewarded_today = {};
+    }
+
+    if (!STATE.protocol.dailyLogs[currentDay].rewarded_today[habitId]) {
+        STATE.protocol.dailyLogs[currentDay].rewarded_today[habitId] = true;
+        const { leveledUp: l1, profile: p1 } = window.SovereignStore.addXP(100);
+        if (l1) triggerLevelUp(p1.Proficiency_Level);
+    }
 
     checkDayCompletion(currentDay);
 
@@ -1261,6 +1351,8 @@ function updateLucidityDisplay(val) {
 
 window.onload = init;
 window.prevDiagnostic = prevDiagnostic;
+window.goBackToScan = goBackToScan;
+window.jumpToToday = jumpToToday;
 window.proceedToPaywall = proceedToPaywall;
 window.showProtocolPreview = showProtocolPreview;
 window.showTimeSetup = showTimeSetup;
