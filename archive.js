@@ -3,6 +3,16 @@
  * 2D Force-Directed Graph using HTML5 Canvas
  */
 
+function escapeHTML(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 class DreamClusterEngine {
     constructor(canvasId) {
         this.canvas = document.getElementById(canvasId);
@@ -290,6 +300,7 @@ window.openArchive = function() {
 };
 
 function renderArchive() {
+    window.renderArchive = renderArchive;
     const logs = STATE.dreamLogs || {};
     const logArray = Object.values(logs);
     
@@ -325,8 +336,15 @@ function renderArchive() {
     } else {
         sortedTags.forEach(([tag, count]) => {
             const el = document.createElement('span');
-            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full';
+            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full cursor-pointer hover:bg-[#c084fc]/40 transition-colors';
             el.textContent = `#${tag} (${count})`;
+            el.onclick = () => {
+                const searchInput = document.getElementById('ledger-search-input');
+                if (searchInput) {
+                    searchInput.value = `#${tag}`;
+                    window.filterLedger(`#${tag}`);
+                }
+            };
             dominantTagsContainer.appendChild(el);
         });
     }
@@ -419,13 +437,17 @@ window.filterLedger = function(query) {
         div.className = 'cursor-pointer p-5 bg-[#121010]/80 border border-[#c084fc]/20 hover:border-[#c084fc] hover:bg-[#c084fc]/10 transition-colors flex flex-col gap-2 relative';
         div.onclick = () => window.openLedgerView(log);
         
+        const safePreview = escapeHTML(previewText);
+        const rawTagStr = (log.tags || '').substring(0, 50) + ((log.tags || '').length > 50 ? '...' : '');
+        const safeTags = escapeHTML(rawTagStr);
+
         div.innerHTML = `
             <div class="flex justify-between items-baseline mb-1">
-                <span class="font-bold text-safetyOrange font-mono text-xs">LUSK: ${log.lucidity}/10</span>
-                <span class="font-mono text-[9px] opacity-40">${dateStr}</span>
+                <span class="font-bold text-safetyOrange font-mono text-xs">LUSK: ${escapeHTML(log.lucidity)}/10</span>
+                <span class="font-mono text-[9px] opacity-40">${escapeHTML(dateStr)}</span>
             </div>
-            <p class="font-mono text-[10px] text-[#e9d5ff]/80 leading-relaxed">${previewText}</p>
-            <div class="font-mono text-[8.5px] text-[#33ff33] mt-2 opacity-80 uppercase tracking-widest">${(log.tags||'').substring(0, 50)}${(log.tags||'').length > 50 ? '...' : ''}</div>
+            <p class="font-mono text-[10px] text-[#e9d5ff]/80 leading-relaxed">${safePreview}</p>
+            <div class="font-mono text-[8.5px] text-[#33ff33] mt-2 opacity-80 uppercase tracking-widest">${safeTags}</div>
         `;
         listContainer.appendChild(div);
     });

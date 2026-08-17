@@ -299,7 +299,12 @@
     <section id="phase-preview-1" class="phase">
         <div class="w-full max-w-4xl">
             <header class="flex justify-between items-center mb-12">
-                <div class="font-mono text-[10px] tracking-tighter uppercase opacity-50">Sovereign_Mind // Analysis_Result</div>
+                <div class="flex items-center gap-4">
+                    <div class="font-mono text-[10px] tracking-tighter uppercase opacity-50">Sovereign_Mind // Analysis_Result</div>
+                    <button onclick="restartDiagnostic()" class="px-3 py-1 font-mono text-[9px] border border-safetyOrange/50 text-safetyOrange hover:bg-safetyOrange hover:text-white transition-all uppercase tracking-widest rounded-lg">
+                        [ RE-SCAN ]
+                    </button>
+                </div>
                 <div class="font-mono text-[10px] tracking-tighter uppercase opacity-50">LUCIDITY PROBABILITY: <span id="preview-success-rate" class="text-safetyOrange">--%</span></div>
             </header>
 
