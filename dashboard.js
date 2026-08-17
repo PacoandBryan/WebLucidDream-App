@@ -56,6 +56,15 @@ async function init() {
     }
 }
 
+function restartDiagnostic() {
+    localStorage.removeItem('SV_diagnostic_responses');
+    localStorage.removeItem('SV_diagnostic_step');
+    STATE.responses = {};
+    STATE.diagnosticStep = 0;
+    showPhase('DIAGNOSTIC');
+    renderDiagnostic();
+}
+
 function showPhase(phase) {
     Object.keys(UI.phases).forEach(p => {
         UI.phases[p].classList.toggle('active', p === phase);
@@ -870,9 +879,9 @@ function renderHabitCards() {
     });
 }
 
-function checkTimeLock(targetTime) {
+function checkTimeLock(targetTime, customNow = null) {
     const [tHour, tMin] = targetTime.split(':').map(Number);
-    const now = new Date();
+    const now = customNow || new Date();
     
     const todayTarget = new Date(now);
     todayTarget.setHours(tHour, tMin, 0, 0);
@@ -880,11 +889,15 @@ function checkTimeLock(targetTime) {
     const yesterdayTarget = new Date(todayTarget);
     yesterdayTarget.setDate(yesterdayTarget.getDate() - 1);
 
+    const tomorrowTarget = new Date(todayTarget);
+    tomorrowTarget.setDate(tomorrowTarget.getDate() + 1);
+
     const diffMinsToday = (now - todayTarget) / (1000 * 60);
     const diffMinsYesterday = (now - yesterdayTarget) / (1000 * 60);
+    const diffMinsTomorrow = (now - tomorrowTarget) / (1000 * 60);
 
-    // Use whichever is closer to now
-    const diffMins = Math.abs(diffMinsToday) < Math.abs(diffMinsYesterday) ? diffMinsToday : diffMinsYesterday;
+    const diffs = [diffMinsToday, diffMinsYesterday, diffMinsTomorrow];
+    const diffMins = diffs.reduce((minDiff, d) => Math.abs(d) < Math.abs(minDiff) ? d : minDiff, diffMinsToday);
 
     // ACTIVE: Exact -20m to 4 hours window
     if (diffMins >= -20 && diffMins <= 240) {
@@ -1116,6 +1129,9 @@ async function saveDreamLog() {
     STATE.currentLogId = null; // Clear ID after save
     
     await showCRT(`> DATA COMMITTED TO VAULT.\n> CORRELATION ENGINE UPDATED.\n${rewardStr}\n> DISCONNECTING...`, 4000);
+    if (STATE.currentPhase === 'ARCHIVE' && typeof window.renderArchive === 'function') {
+        window.renderArchive();
+    }
     renderDashboard();
 }
 
@@ -1261,6 +1277,7 @@ function updateLucidityDisplay(val) {
 
 window.onload = init;
 window.prevDiagnostic = prevDiagnostic;
+window.restartDiagnostic = restartDiagnostic;
 window.proceedToPaywall = proceedToPaywall;
 window.showProtocolPreview = showProtocolPreview;
 window.showTimeSetup = showTimeSetup;
