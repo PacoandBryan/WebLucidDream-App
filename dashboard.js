@@ -8,7 +8,8 @@ const STATE = {
     diagnosticStep: 0,
     responses: {},
     protocol: null,
-    dreamLogs: {}
+    dreamLogs: {},
+    isEditingTimes: false
 };
 
 const SYSTEM_VAULT_KEY = "4a1b8c2d1e0f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d";
@@ -369,7 +370,27 @@ function showTimeSetup() {
         list.appendChild(div);
     });
 
+    const deployBtn = document.getElementById('time-setup-deploy-btn');
+    if (deployBtn) {
+        deployBtn.textContent = STATE.isEditingTimes ? '[ SAVE & RETURN TO DASHBOARD ]' : '[ DEPLOY TO DASHBOARD ]';
+    }
+
     showPhase('TIMESETUP');
+}
+
+function editAnchorsFromDashboard() {
+    STATE.isEditingTimes = true;
+    showTimeSetup();
+}
+
+function handleTimeSetupBack() {
+    if (STATE.isEditingTimes) {
+        STATE.isEditingTimes = false;
+        showPhase('DASHBOARD');
+        renderDashboard();
+    } else {
+        showPhase('PREVIEW_2');
+    }
 }
 
 function updateHabitTime(id, time) {
@@ -383,8 +404,17 @@ function updateHabitTime(id, time) {
 }
 
 async function unlockDashboard() {
+    if (STATE.isEditingTimes) {
+        STATE.isEditingTimes = false;
+        await window.SovereignVault.set('protocol', STATE.protocol);
+        showPhase('DASHBOARD');
+        renderDashboard();
+        return;
+    }
+
+    const tMinStr = STATE.results?.tMin || STATE.protocol.tMin || "05:00";
     const text = `> INITIALIZING SOVEREIGN ENGINE...
-> CALCULATING T-MIN: ${STATE.results.tMin}
+> CALCULATING T-MIN: ${tMinStr}
 > SYNCHRONIZING CHRONOTYPES...
 > ANCHORING MISSION PARAMETERS...
 > 
@@ -540,9 +570,9 @@ function renderMissionLog(currentDay) {
             STATE.protocol.missionData[day] = {};
         }
 
-        const dayCard = document.createElement('div');
-        
         if (isCurrent) {
+            const dayCard = document.createElement('div');
+            dayCard.id = `current-day-banner-card-${day}`;
             dayCard.className = `p-8 rounded-2xl border-2 border-safetyOrange neumorph-card shadow-led-glow relative h-full flex flex-col`;
             dayCard.innerHTML = `
                 <div class="absolute -top-3 left-6 px-4 py-1 bg-safetyOrange text-white font-bold text-[9px] uppercase tracking-widest rounded-full shadow-led-glow">TODAY'S MISSIONS</div>
@@ -551,6 +581,18 @@ function renderMissionLog(currentDay) {
                 <div class="space-y-4 flex-grow custom-scrollbar overflow-y-auto pr-4" id="current-day-steps"></div>
             `;
             if (currentDayContainer) currentDayContainer.appendChild(dayCard);
+
+            // Also render current day in the full plan list for a complete 90-day sequence view
+            const fullDayCard = document.createElement('div');
+            fullDayCard.id = `mission-day-card-${day}`;
+            fullDayCard.className = `p-6 rounded-2xl transition-all neumorph-card border-2 border-safetyOrange relative shadow-led-glow`;
+            fullDayCard.innerHTML = `
+                <div class="absolute -top-3 left-6 px-4 py-1 bg-safetyOrange text-white font-bold text-[9px] uppercase tracking-widest rounded-full shadow-led-glow">TODAY (DAY ${day})</div>
+                <h4 class="font-mono text-xs font-bold uppercase text-safetyOrange mb-1 mt-2">${mission.title}</h4>
+                <p class="font-mono text-[9px] opacity-80 mb-4">${mission.desc}</p>
+                <div class="space-y-2 opacity-80" id="other-day-steps-${day}"></div>
+            `;
+            if (fullListContainer) fullListContainer.appendChild(fullDayCard);
         } else {
             const past = day < currentDay;
             dayCard.className = `p-6 rounded-2xl transition-all neumorph-sunken relative ${past ? 'opacity-40' : 'opacity-20'}`;
@@ -880,11 +922,17 @@ function checkTimeLock(targetTime) {
     const yesterdayTarget = new Date(todayTarget);
     yesterdayTarget.setDate(yesterdayTarget.getDate() - 1);
 
+    const tomorrowTarget = new Date(todayTarget);
+    tomorrowTarget.setDate(tomorrowTarget.getDate() + 1);
+
     const diffMinsToday = (now - todayTarget) / (1000 * 60);
     const diffMinsYesterday = (now - yesterdayTarget) / (1000 * 60);
+    const diffMinsTomorrow = (now - tomorrowTarget) / (1000 * 60);
 
     // Use whichever is closer to now
-    const diffMins = Math.abs(diffMinsToday) < Math.abs(diffMinsYesterday) ? diffMinsToday : diffMinsYesterday;
+    let diffMins = diffMinsToday;
+    if (Math.abs(diffMinsYesterday) < Math.abs(diffMins)) diffMins = diffMinsYesterday;
+    if (Math.abs(diffMinsTomorrow) < Math.abs(diffMins)) diffMins = diffMinsTomorrow;
 
     // ACTIVE: Exact -20m to 4 hours window
     if (diffMins >= -20 && diffMins <= 240) {
@@ -1259,8 +1307,30 @@ function updateLucidityDisplay(val) {
     display.textContent = `${val} - ${label}`;
 }
 
+function jumpToToday() {
+    if (!STATE.protocol) return;
+    const startDate = new Date(STATE.protocol.startDate);
+    const today = new Date();
+    const currentDay = Math.ceil(Math.abs(today - startDate) / (1000 * 60 * 60 * 24)) || 1;
+
+    const fullListContainer = document.getElementById('full-plan-list');
+    const todayCard = document.getElementById(`mission-day-card-${currentDay}`);
+
+    if (fullListContainer && todayCard) {
+        fullListContainer.scrollTo({
+            top: todayCard.offsetTop - fullListContainer.offsetTop - 20,
+            behavior: 'smooth'
+        });
+        todayCard.classList.add('animate-pulse');
+        setTimeout(() => todayCard.classList.remove('animate-pulse'), 2000);
+    }
+}
+
 window.onload = init;
 window.prevDiagnostic = prevDiagnostic;
+window.jumpToToday = jumpToToday;
+window.editAnchorsFromDashboard = editAnchorsFromDashboard;
+window.handleTimeSetupBack = handleTimeSetupBack;
 window.proceedToPaywall = proceedToPaywall;
 window.showProtocolPreview = showProtocolPreview;
 window.showTimeSetup = showTimeSetup;

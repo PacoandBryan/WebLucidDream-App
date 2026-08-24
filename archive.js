@@ -325,8 +325,15 @@ function renderArchive() {
     } else {
         sortedTags.forEach(([tag, count]) => {
             const el = document.createElement('span');
-            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full';
+            el.className = 'px-3 py-1 bg-[#c084fc]/20 border border-[#c084fc]/50 text-[#e9d5ff] font-mono text-[10px] rounded-full cursor-pointer hover:bg-[#c084fc]/40 transition-colors';
             el.textContent = `#${tag} (${count})`;
+            el.onclick = () => {
+                const input = document.getElementById('ledger-search-input');
+                if (input) input.value = tag;
+                window.filterLedger(tag);
+                document.getElementById('archive-ledger-panel').classList.remove('translate-x-full');
+                window.showLedgerList();
+            };
             dominantTagsContainer.appendChild(el);
         });
     }
